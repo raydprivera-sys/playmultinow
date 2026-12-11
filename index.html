@@ -1,0 +1,2156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>The Quiet Hall</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html, body {
+    background: #020203;
+    color: #e4e4ec;
+    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+  #webgl-container {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  /* Cinematic Post-Processing Overlays */
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle at center, transparent 42%, rgba(0, 0, 0, 0.88) 100%);
+    z-index: 3;
+  }
+  #blood-vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle at center, transparent 35%, rgba(135, 8, 8, 0.78) 100%);
+    transition: opacity 0.2s ease;
+    z-index: 4;
+  }
+  #film-grain {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.05;
+    background-image: repeating-radial-gradient(#fff 0 0.0001%, #000 0 0.0002%);
+    background-size: 120px 120px;
+    z-index: 5;
+  }
+  /* Crosshair & Interaction Prompt */
+  #crosshair {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    margin: -3px 0 0 -3px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.55);
+    box-shadow: 0 0 6px rgba(0,0,0,0.9);
+    pointer-events: none;
+    z-index: 6;
+    transition: transform 0.15s, background 0.15s;
+  }
+  #crosshair.active {
+    transform: scale(2.0);
+    background: #ff4444;
+  }
+  #interact-prompt {
+    position: fixed;
+    top: 56%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(10, 10, 14, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    padding: 8px 18px;
+    border-radius: 6px;
+    font-size: 13px;
+    letter-spacing: 1px;
+    color: #f0f0f5;
+    pointer-events: auto;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 12;
+  }
+  /* Roblox-Style Clean Minimalist Horror HUD */
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 8;
+  }
+  #objective-panel {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(8, 8, 12, 0.74);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border-left: 3px solid #9e1b1b;
+    padding: 10px 15px;
+    border-radius: 0 6px 6px 0;
+    max-width: 65vw;
+  }
+  #objective-title {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: #999;
+    margin-bottom: 3px;
+  }
+  #objective-text {
+    font-size: 14px;
+    font-weight: 600;
+    color: #ececf2;
+  }
+  #status-panel {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: rgba(8, 8, 12, 0.74);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    padding: 10px 14px;
+    border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .stat-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+    letter-spacing: 1.2px;
+    color: #bbb;
+  }
+  .stat-label {
+    width: 72px;
+  }
+  .bar-bg {
+    width: 100px;
+    height: 6px;
+    background: rgba(255,255,255,0.12);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  #battery-fill {
+    height: 100%;
+    width: 100%;
+    background: #e6d690;
+    transition: width 0.1s linear, background 0.3s;
+  }
+  #health-fill {
+    height: 100%;
+    width: 100%;
+    background: #22c55e;
+    transition: width 0.15s ease-out, background 0.3s;
+  }
+  @keyframes hitShake {
+    0%, 100% { transform: translate(0, 0); }
+    20% { transform: translate(-9px, 6px); }
+    40% { transform: translate(8px, -6px); }
+    60% { transform: translate(-6px, -4px); }
+    80% { transform: translate(5px, 4px); }
+  }
+  .hit-shake {
+    animation: hitShake 0.28s ease-out;
+  }
+  #stamina-fill {
+    height: 100%;
+    width: 100%;
+    background: #8ab4d8;
+    transition: width 0.1s linear, background 0.3s;
+  }
+  #subtitle-box {
+    position: absolute;
+    top: 84px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.8);
+    padding: 9px 18px;
+    border-radius: 5px;
+    font-size: 14px;
+    color: #f2f2f7;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.3s;
+    max-width: 82vw;
+  }
+  /* Top-Center Camera & Pause Controls */
+  #top-controls {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    z-index: 15;
+    pointer-events: auto;
+  }
+  .mini-btn {
+    background: rgba(14, 14, 20, 0.78);
+    color: #d8d8e4;
+    border: 1px solid rgba(255,255,255,0.18);
+    padding: 6px 12px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+  }
+  .mini-btn:active, .mini-btn:hover {
+    background: rgba(140, 25, 25, 0.85);
+    border-color: #d44;
+    color: #fff;
+  }
+  /* Roblox-Style Mobile Touch Controls */
+  #mobile-controls {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 14;
+  }
+  #joystick-zone {
+    position: absolute;
+    bottom: 26px;
+    left: 26px;
+    width: 126px;
+    height: 126px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
+    border: 2px solid rgba(255, 255, 255, 0.16);
+    pointer-events: auto;
+    touch-action: none;
+  }
+  #joystick-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 48px;
+    height: 48px;
+    margin: -24px 0 0 -24px;
+    border-radius: 50%;
+    background: rgba(220, 220, 235, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    pointer-events: none;
+  }
+  #look-zone {
+    position: absolute;
+    top: 70px;
+    right: 0;
+    width: 55%;
+    height: calc(100% - 70px);
+    pointer-events: auto;
+    touch-action: none;
+  }
+  #action-buttons {
+    position: absolute;
+    bottom: 26px;
+    right: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  .action-row {
+    display: flex;
+    gap: 12px;
+  }
+  .touch-btn {
+    width: 62px;
+    height: 62px;
+    border-radius: 50%;
+    background: rgba(15, 15, 22, 0.78);
+    border: 1.5px solid rgba(255, 255, 255, 0.28);
+    color: #f0f0f8;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    touch-action: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.55);
+  }
+  .touch-btn.active {
+    background: rgba(185, 28, 28, 0.92);
+    border-color: #ff7777;
+    transform: scale(0.95);
+  }
+  #btn-sprint {
+    background: rgba(34, 62, 105, 0.82);
+    border-color: rgba(130, 190, 255, 0.55);
+  }
+  #btn-sprint.active {
+    background: rgba(37, 130, 235, 0.95);
+    border-color: #ffffff;
+  }
+  #btn-interact {
+    width: 68px;
+    height: 68px;
+    background: rgba(138, 25, 25, 0.82);
+    border-color: rgba(255, 120, 120, 0.55);
+    font-size: 12px;
+  }
+  /* Fullscreen Menus */
+  .screen-overlay {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(16, 12, 14, 0.92) 0%, rgba(2, 2, 3, 0.99) 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    z-index: 25;
+  }
+  .hidden {
+    display: none !important;
+  }
+  h1 {
+    font-size: clamp(30px, 6vw, 60px);
+    font-weight: 800;
+    letter-spacing: 8px;
+    text-transform: uppercase;
+    color: #f0f0f5;
+    text-shadow: 0 4px 28px rgba(175, 20, 20, 0.65);
+    margin-bottom: 12px;
+  }
+  .tagline {
+    max-width: 600px;
+    font-size: clamp(13px, 2.2vw, 15px);
+    line-height: 1.6;
+    color: #a0a0b0;
+    margin-bottom: 22px;
+  }
+  .controls-card {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px 22px;
+    background: rgba(20, 20, 26, 0.78);
+    border: 1px solid rgba(255,255,255,0.1);
+    padding: 14px 22px;
+    border-radius: 8px;
+    margin-bottom: 24px;
+    text-align: left;
+    font-size: 12px;
+    color: #c8c8d4;
+  }
+  .key-badge {
+    display: inline-block;
+    background: #272732;
+    border: 1px solid #48485a;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-weight: 700;
+    color: #fff;
+    margin-right: 5px;
+  }
+  .play-btn {
+    background: #8a1919;
+    color: #fff;
+    border: 1px solid #c93232;
+    padding: 14px 42px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 0 0 25px rgba(160, 20, 20, 0.5);
+    transition: all 0.2s ease;
+  }
+  .play-btn:hover, .play-btn:active {
+    background: #b02020;
+    transform: translateY(-1px);
+    box-shadow: 0 0 35px rgba(210, 30, 30, 0.8);
+  }
+</style>
+</head>
+<body>
+
+<div id="webgl-container"></div>
+<div id="vignette"></div>
+<div id="blood-vignette"></div>
+<div id="film-grain"></div>
+<div id="crosshair"></div>
+<div id="interact-prompt">[E] Interact</div>
+
+<!-- Quick Top Buttons for Chrome / Third-Party Embeds / Mobile -->
+<div id="top-controls" class="hidden">
+  <button class="mini-btn" id="cam-toggle-btn">VIEW: 3RD PERSON</button>
+  <button class="mini-btn" id="pause-btn">PAUSE</button>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="objective-panel">
+    <div id="objective-title">Current Objective</div>
+    <div id="objective-text">Find all 4 Breaker Fuses (0 / 4)</div>
+  </div>
+  <div id="status-panel">
+    <div class="stat-row">
+      <div class="stat-label" id="health-label">HP 100%</div>
+      <div class="bar-bg"><div id="health-fill"></div></div>
+    </div>
+    <div class="stat-row">
+      <div class="stat-label">BATTERY [F]</div>
+      <div class="bar-bg"><div id="battery-fill"></div></div>
+    </div>
+    <div class="stat-row">
+      <div class="stat-label">STAMINA</div>
+      <div class="bar-bg"><div id="stamina-fill"></div></div>
+    </div>
+  </div>
+  <div id="subtitle-box"></div>
+</div>
+
+<!-- Mobile & Tablet Touch Controls -->
+<div id="mobile-controls" class="hidden">
+  <div id="joystick-zone"><div id="joystick-knob"></div></div>
+  <div id="look-zone"></div>
+  <div id="action-buttons">
+    <div class="action-row">
+      <button class="touch-btn" id="btn-light">LIGHT</button>
+      <button class="touch-btn" id="btn-sprint">RUN</button>
+    </div>
+    <button class="touch-btn" id="btn-interact">USE</button>
+  </div>
+</div>
+
+<!-- Start Menu -->
+<div id="start-screen" class="screen-overlay">
+  <h1>The Quiet Hall</h1>
+  <p class="tagline">
+    <strong>Krampus</strong>, <strong>El Silbón</strong>, a <strong>Coyote</strong>, <strong>Mimics</strong>, and a <strong>Cute Sasuke</strong> roam the dark corridors.<br>
+    When they spot you, they attack! Most monsters deal <strong>20% damage</strong> per hit—but <strong>Cute Sasuke</strong> is the strongest and kills you in <strong>one hit</strong>.<br>
+    Collect <strong>4 Breaker Fuses</strong>, power the <strong>Central Breaker</strong>, and escape the <strong>North Exit</strong>.
+  </p>
+  <div class="controls-card">
+    <div><span class="key-badge">WASD / Stick</span> Move</div>
+    <div><span class="key-badge">Mouse / Drag</span> Look</div>
+    <div><span class="key-badge">Shift / RUN</span> Sprint</div>
+    <div><span class="key-badge">F / LIGHT</span> Flashlight</div>
+    <div><span class="key-badge">E / USE</span> Interact</div>
+    <div><span class="key-badge">V / VIEW</span> 3rd / 1st Person</div>
+  </div>
+  <button class="play-btn" id="start-btn">Play</button>
+</div>
+
+<!-- Pause Overlay -->
+<div id="pause-screen" class="screen-overlay hidden">
+  <h1>Paused</h1>
+  <p class="tagline">Krampus, El Silbón, the Coyote, Mimics, and Cute Sasuke are still roaming.</p>
+  <button class="play-btn" id="resume-btn">Resume</button>
+</div>
+
+<!-- Jumpscare / Game Over Screen -->
+<div id="gameover-screen" class="screen-overlay hidden">
+  <h1 style="color: #cc2222;">You Died</h1>
+  <p class="tagline" id="death-msg">It dragged you into the shadows.</p>
+  <button class="play-btn" id="retry-btn">Restart</button>
+</div>
+
+<!-- Victory Screen -->
+<div id="win-screen" class="screen-overlay hidden">
+  <h1 style="color: #88cc88;">Survived</h1>
+  <p class="tagline">
+    You forced open the North blast doors and escaped into the freezing night.<br>
+    The whistles, chains, and howls inside The Quiet Hall fade behind you.
+  </p>
+  <button class="play-btn" id="win-retry-btn">Play Again</button>
+</div>
+
+<!-- Three.js 3D Engine via CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+(() => {
+  const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.innerWidth <= 900);
+
+  // --- PROCEDURAL PBR TEXTURES ---
+  function createConcreteTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#3a3b40';
+    ctx.fillRect(0, 0, 512, 512);
+
+    for (let i = 0; i < 16000; i++) {
+      const x = Math.random() * 512;
+      const y = Math.random() * 512;
+      const v = 35 + Math.floor(Math.random() * 45);
+      ctx.fillStyle = `rgb(${v},${v},${v + 3})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    ctx.strokeStyle = 'rgba(15,15,18,0.65)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, 508, 508);
+    ctx.beginPath();
+    ctx.moveTo(0, 256); ctx.lineTo(512, 256);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(20, 22, 26, 0.55)';
+    ctx.fillRect(0, 320, 512, 192);
+    ctx.fillStyle = 'rgba(85, 22, 22, 0.45)';
+    ctx.fillRect(0, 314, 512, 6);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  function createFloorTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#1e1f24';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const tileSize = 128;
+    for (let y = 0; y < 512; y += tileSize) {
+      for (let x = 0; x < 512; x += tileSize) {
+        const shade = ((x + y) / tileSize) % 2 === 0 ? 30 : 25;
+        ctx.fillStyle = `rgb(${shade}, ${shade + 1}, ${shade + 4})`;
+        ctx.fillRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
+      }
+    }
+    for (let i = 0; i < 8000; i++) {
+      const v = 12 + Math.floor(Math.random() * 25);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.35)`;
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(18, 18);
+    return tex;
+  }
+
+  function createBloodDecalTexture(isDrag = false) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+
+    if (isDrag) {
+      for (let s = 0; s < 7; s++) {
+        const startX = 45 + s * 24 + (Math.random() - 0.5) * 10;
+        const grad = ctx.createLinearGradient(0, 10, 0, 245);
+        grad.addColorStop(0, 'rgba(95, 6, 6, 0.92)');
+        grad.addColorStop(0.6, 'rgba(72, 4, 4, 0.65)');
+        grad.addColorStop(1, 'rgba(50, 2, 2, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(startX, 12, 4 + Math.random() * 7, 230);
+      }
+    } else {
+      const grad = ctx.createRadialGradient(128, 128, 10, 128, 128, 95);
+      grad.addColorStop(0, 'rgba(85, 4, 4, 0.96)');
+      grad.addColorStop(0.65, 'rgba(65, 3, 3, 0.85)');
+      grad.addColorStop(1, 'rgba(45, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(128, 128, 95, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let i = 0; i < 45; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 40 + Math.random() * 78;
+        const r = 2 + Math.random() * 9;
+        ctx.fillStyle = 'rgba(80, 5, 5, 0.88)';
+        ctx.beginPath();
+        ctx.arc(128 + Math.cos(ang) * dist, 128 + Math.sin(ang) * dist, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return new THREE.CanvasTexture(c);
+  }
+
+  // --- WEB AUDIO HORROR SOUND ENGINE ---
+  let audioCtx = null;
+  let stepTimer = 0;
+  let heartTimer = 0;
+
+  function initAudio() {
+    if (audioCtx) return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    audioCtx = new AudioContextClass();
+
+    const osc1 = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+
+    osc1.type = 'sawtooth';
+    osc2.type = 'sine';
+    osc1.frequency.value = 38;
+    osc2.frequency.value = 41.2;
+    filter.type = 'lowpass';
+    filter.frequency.value = 95;
+    gain.gain.value = 0.12;
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc1.start();
+    osc2.start();
+  }
+
+  function playSFX(freq, dur, type = 'sine', vol = 0.15, endFreq = null) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + dur);
+  }
+
+  function playSpotCue(kind) {
+    if (!audioCtx) return;
+    if (kind === 'krampus') {
+      playSFX(190, 0.28, 'sawtooth', 0.14, 95);
+    } else if (kind === 'silbon') {
+      playSFX(1350, 0.25, 'sine', 0.12, 1680);
+    } else if (kind === 'coyote') {
+      playSFX(620, 0.24, 'triangle', 0.14, 920);
+    } else if (kind === 'sasuke') {
+      playSFX(1850, 0.12, 'sawtooth', 0.13, 2400);
+      setTimeout(() => playSFX(2150, 0.14, 'square', 0.11, 1450), 90);
+    } else {
+      playSFX(240, 0.22, 'square', 0.12, 70);
+    }
+  }
+
+  function playJumpscareAudio() {
+    if (!audioCtx) return;
+    playSFX(140, 1.3, 'sawtooth', 0.45, 42);
+    playSFX(277, 1.2, 'square', 0.35, 55);
+    playSFX(520, 0.9, 'sawtooth', 0.3, 110);
+  }
+
+  // --- 3D SCENE SETUP ---
+  const container = document.getElementById('webgl-container');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x020204);
+  scene.fog = new THREE.FogExp2(0x030305, 0.052);
+
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 65);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  container.appendChild(renderer.domElement);
+
+  const hemiLight = new THREE.HemisphereLight(0x1f2436, 0x090709, 0.28);
+  scene.add(hemiLight);
+
+  // Player Flashlight
+  const flashlight = new THREE.SpotLight(0xfff2d6, 3.8, 36, Math.PI * 0.22, 0.48, 1.3);
+  flashlight.castShadow = true;
+  flashlight.shadow.mapSize.width = isTouchDevice ? 512 : 1024;
+  flashlight.shadow.mapSize.height = isTouchDevice ? 512 : 1024;
+  flashlight.shadow.camera.near = 0.3;
+  flashlight.shadow.camera.far = 36;
+  flashlight.shadow.bias = -0.0005;
+
+  const flashlightTarget = new THREE.Object3D();
+  scene.add(flashlight);
+  scene.add(flashlightTarget);
+  flashlight.target = flashlightTarget;
+
+  const playerAura = new THREE.PointLight(0x667799, 0.42, 5.0);
+  scene.add(playerAura);
+
+  // --- THIRD-PERSON ROBLOX-STYLE PLAYER AVATAR ---
+  const playerAvatar = new THREE.Group();
+  const torsoMat = new THREE.MeshStandardMaterial({ color: 0x263244, roughness: 0.7 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd2b49c, roughness: 0.6 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x181a20, roughness: 0.8 });
+  const torchBodyMat = new THREE.MeshStandardMaterial({ color: 0x111115, metalness: 0.8, roughness: 0.3 });
+
+  const avTorso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.68, 0.28), torsoMat);
+  avTorso.position.y = 1.04;
+  avTorso.castShadow = true;
+  playerAvatar.add(avTorso);
+
+  const avHead = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), skinMat);
+  avHead.position.y = 1.58;
+  avHead.castShadow = true;
+  playerAvatar.add(avHead);
+
+  const avLegL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, 0.24), pantsMat);
+  avLegL.position.set(-0.15, 0.34, 0);
+  avLegL.castShadow = true;
+  const avLegR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, 0.24), pantsMat);
+  avLegR.position.set(0.15, 0.34, 0);
+  avLegR.castShadow = true;
+  playerAvatar.add(avLegL, avLegR);
+
+  const avArmL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.64, 0.2), skinMat);
+  avArmL.position.set(-0.4, 1.04, 0);
+  avArmL.castShadow = true;
+
+  const avArmRGroup = new THREE.Group();
+  avArmRGroup.position.set(0.4, 1.28, 0);
+  const avArmR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.64, 0.2), skinMat);
+  avArmR.position.set(0, -0.24, -0.18);
+  avArmR.rotation.x = Math.PI * 0.42;
+  avArmR.castShadow = true;
+
+  const torchMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.28, 10), torchBodyMat);
+  torchMesh.rotation.x = Math.PI / 2;
+  torchMesh.position.set(0, -0.32, -0.52);
+  avArmRGroup.add(avArmR, torchMesh);
+  playerAvatar.add(avArmL, avArmRGroup);
+
+  // --- WORLD MAP ---
+  const CELL = 4;
+  const WALL_H = 4.2;
+  const MAP_LAYOUT = [
+    "111111112211111111",
+    "100000100001000001",
+    "101110101101011101",
+    "101000000000000101",
+    "101011110111110101",
+    "100010000000010001",
+    "111010111011010111",
+    "100000100001000001",
+    "101111103001111101",
+    "100000000000000001",
+    "101110111011101101",
+    "101000100000100101",
+    "101011101110110101",
+    "100000001000000001",
+    "111011111011111011",
+    "100000000000000001",
+    "101111100001111101",
+    "111111111111111111"
+  ];
+  const ROWS = MAP_LAYOUT.length;
+  const COLS = MAP_LAYOUT[0].length;
+  let grid = [];
+
+  const concreteTex = createConcreteTexture();
+  const floorTex = createFloorTexture();
+  const bloodPoolTex = createBloodDecalTexture(false);
+  const bloodDragTex = createBloodDecalTexture(true);
+
+  const wallMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.85, metalness: 0.08 });
+  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.62, metalness: 0.12 });
+  const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x141519, roughness: 0.9 });
+  const bloodMat = new THREE.MeshStandardMaterial({ map: bloodPoolTex, transparent: true, roughness: 0.18, metalness: 0.1, depthWrite: false });
+  const bloodDragMat = new THREE.MeshStandardMaterial({ map: bloodDragTex, transparent: true, roughness: 0.22, metalness: 0.1, depthWrite: false });
+
+  const exitDoorMeshes = [];
+  const flickeringLights = [];
+  const interactables = [];
+  let breakerLight = null;
+  let exitLight = null;
+
+  function buildWorld() {
+    while (scene.children.length > 0) {
+      scene.remove(scene.children[0]);
+    }
+    exitDoorMeshes.length = 0;
+    flickeringLights.length = 0;
+    interactables.length = 0;
+
+    scene.add(hemiLight);
+    scene.add(flashlight);
+    scene.add(flashlightTarget);
+    scene.add(playerAura);
+    scene.add(playerAvatar);
+
+    const worldW = COLS * CELL;
+    const worldD = ROWS * CELL;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(worldW, worldD), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(worldW / 2, 0, worldD / 2);
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(worldW, worldD), ceilingMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(worldW / 2, WALL_H, worldD / 2);
+    scene.add(ceiling);
+
+    grid = MAP_LAYOUT.map(r => r.split('').map(Number));
+    const boxGeo = new THREE.BoxGeometry(CELL, WALL_H, CELL);
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const val = grid[r][c];
+        const wx = (c + 0.5) * CELL;
+        const wz = (r + 0.5) * CELL;
+
+        if (val === 1) {
+          const wall = new THREE.Mesh(boxGeo, wallMat);
+          wall.position.set(wx, WALL_H / 2, wz);
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          scene.add(wall);
+        } else if (val === 2) {
+          const doorMat = new THREE.MeshStandardMaterial({ color: 0x4d1717, roughness: 0.45, metalness: 0.75 });
+          const door = new THREE.Mesh(boxGeo, doorMat);
+          door.position.set(wx, WALL_H / 2, wz);
+          door.castShadow = true;
+          door.receiveShadow = true;
+          scene.add(door);
+          exitDoorMeshes.push({ mesh: door, r, c });
+        } else if (val === 3) {
+          const genMat = new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.4, metalness: 0.8 });
+          const gen = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.2, 1.4), genMat);
+          gen.position.set(wx, 1.1, wz);
+          gen.castShadow = true;
+          gen.receiveShadow = true;
+          scene.add(gen);
+
+          breakerLight = new THREE.PointLight(0xff3322, 1.6, 8);
+          breakerLight.position.set(wx, 2.5, wz);
+          scene.add(breakerLight);
+
+          interactables.push({
+            type: 'breaker',
+            mesh: gen,
+            pos: new THREE.Vector3(wx, 1.1, wz),
+            label: '[E / USE] Activate Main Breaker'
+          });
+        }
+      }
+    }
+
+    exitLight = new THREE.PointLight(0xff1e1e, 2.0, 11);
+    exitLight.position.set(9 * CELL, WALL_H - 0.4, 1.3 * CELL);
+    scene.add(exitLight);
+
+    const fixtureCoords = [
+      [3.5 * CELL, 3.5 * CELL],
+      [14.5 * CELL, 3.5 * CELL],
+      [8.5 * CELL, 13.5 * CELL],
+      [8.5 * CELL, 16.2 * CELL]
+    ];
+    fixtureCoords.forEach(([fx, fz]) => {
+      const tube = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 0.08, 0.22),
+        new THREE.MeshBasicMaterial({ color: 0x99aabb })
+      );
+      tube.position.set(fx, WALL_H - 0.05, fz);
+      scene.add(tube);
+
+      const pLight = new THREE.PointLight(0x8899aa, 0.9, 10);
+      pLight.position.set(fx, WALL_H - 0.4, fz);
+      scene.add(pLight);
+      flickeringLights.push({ light: pLight, tube, timer: Math.random() * 2 });
+    });
+
+    // Blood Scenes
+    function addBloodPool(x, z, scale = 2.6, isDrag = false, rotY = 0) {
+      const decal = new THREE.Mesh(
+        new THREE.PlaneGeometry(scale, scale * (isDrag ? 1.8 : 1)),
+        isDrag ? bloodDragMat : bloodMat
+      );
+      decal.rotation.x = -Math.PI / 2;
+      decal.rotation.z = rotY;
+      decal.position.set(x, 0.012, z);
+      decal.receiveShadow = true;
+      scene.add(decal);
+    }
+
+    function addWallBloodHandprint(x, y, z, rotY) {
+      const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), bloodMat);
+      decal.position.set(x, y, z);
+      decal.rotation.y = rotY;
+      scene.add(decal);
+    }
+
+    addBloodPool(8.5 * CELL, 15.2 * CELL, 2.2, true, 0.15);
+    addBloodPool(8.6 * CELL, 14.1 * CELL, 2.4, true, -0.1);
+    addBloodPool(8.4 * CELL, 13.3 * CELL, 3.1, false, 0);
+    addWallBloodHandprint(8.05 * CELL, 1.25, 13.5 * CELL, Math.PI / 2);
+
+    const gurneyGroup = new THREE.Group();
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x555b62, metalness: 0.7, roughness: 0.4 });
+    const mattressMat = new THREE.MeshStandardMaterial({ color: 0x3b2a2a, roughness: 0.85 });
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.18, 2.1), mattressMat);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.12, 2.15), frameMat);
+    frame.position.y = -0.12;
+    gurneyGroup.add(bed, frame);
+    gurneyGroup.position.set(1.6 * CELL, 0.45, 7.5 * CELL);
+    gurneyGroup.rotation.z = 1.15;
+    gurneyGroup.rotation.y = 0.4;
+    scene.add(gurneyGroup);
+    addBloodPool(1.7 * CELL, 7.5 * CELL, 3.4, false, 0.5);
+    addBloodPool(2.4 * CELL, 7.5 * CELL, 2.0, true, Math.PI / 2);
+
+    addBloodPool(16.3 * CELL, 11.5 * CELL, 3.2, false, 1.2);
+    addBloodPool(15.6 * CELL, 11.5 * CELL, 2.2, true, Math.PI / 2);
+    addWallBloodHandprint(16.95 * CELL, 1.4, 11.5 * CELL, -Math.PI / 2);
+
+    addBloodPool(9.0 * CELL, 2.2 * CELL, 3.0, false, 0.3);
+    addBloodPool(9.2 * CELL, 3.1 * CELL, 2.3, true, 0);
+
+    // 4 Breaker Fuses & 3 Spare Batteries
+    const fuseLocations = [
+      [1.5 * CELL, 1.5 * CELL],
+      [16.5 * CELL, 1.5 * CELL],
+      [1.5 * CELL, 15.5 * CELL],
+      [16.5 * CELL, 15.5 * CELL]
+    ];
+
+    const crateMat = new THREE.MeshStandardMaterial({ color: 0x3b2e22, roughness: 0.85 });
+    const fuseGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xffcc44,
+      emissive: 0xd48817,
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+      metalness: 0.6
+    });
+
+    fuseLocations.forEach(([fx, fz], idx) => {
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.85, 1.1), crateMat);
+      crate.position.set(fx, 0.425, fz);
+      crate.castShadow = true;
+      crate.receiveShadow = true;
+      scene.add(crate);
+
+      const fuseMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.42, 12), fuseGlowMat);
+      fuseMesh.position.set(fx, 1.06, fz);
+      fuseMesh.rotation.z = Math.PI / 4;
+      scene.add(fuseMesh);
+
+      const fLight = new THREE.PointLight(0xffaa33, 0.8, 3.5);
+      fLight.position.set(fx, 1.35, fz);
+      scene.add(fLight);
+
+      interactables.push({
+        type: 'fuse',
+        mesh: fuseMesh,
+        light: fLight,
+        pos: new THREE.Vector3(fx, 1.06, fz),
+        collected: false,
+        label: `[E / USE] Take Breaker Fuse (${idx + 1})`
+      });
+    });
+
+    const batteryLocations = [
+      [8.5 * CELL, 5.5 * CELL],
+      [3.5 * CELL, 11.5 * CELL],
+      [14.5 * CELL, 7.5 * CELL]
+    ];
+
+    const batMat = new THREE.MeshStandardMaterial({
+      color: 0x33aaff,
+      emissive: 0x1166aa,
+      emissiveIntensity: 1.2,
+      roughness: 0.3
+    });
+
+    batteryLocations.forEach(([bx, bz]) => {
+      const batMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.24), batMat);
+      batMesh.position.set(bx, 0.2, bz);
+      scene.add(batMesh);
+
+      interactables.push({
+        type: 'battery',
+        mesh: batMesh,
+        pos: new THREE.Vector3(bx, 0.3, bz),
+        collected: false,
+        label: '[E / USE] Pick Up Lithium Battery'
+      });
+    });
+  }
+
+  // --- ROAMING GHOSTS & ENTITIES BUILDERS ---
+  function createKrampusMesh() {
+    const g = new THREE.Group();
+    const furMat = new THREE.MeshStandardMaterial({ color: 0x161212, roughness: 0.85 });
+    const hornMat = new THREE.MeshStandardMaterial({ color: 0xcab892, roughness: 0.4, metalness: 0.2 });
+    const chainMat = new THREE.MeshStandardMaterial({ color: 0x7c828d, metalness: 0.85, roughness: 0.35 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2a11 });
+
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.26, 1.95, 10), furMat);
+    body.position.y = 1.65;
+    body.castShadow = true;
+    g.add(body);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.42), furMat);
+    head.position.set(0, 2.82, 0.06);
+    g.add(head);
+
+    const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.72, 8), hornMat);
+    hornL.position.set(-0.22, 3.28, 0.04);
+    hornL.rotation.z = 0.38;
+    const hornR = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.72, 8), hornMat);
+    hornR.position.set(0.22, 3.28, 0.04);
+    hornR.rotation.z = -0.38;
+    g.add(hornL, hornR);
+
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    eyeL.position.set(-0.11, 2.85, 0.28);
+    eyeR.position.set(0.11, 2.85, 0.28);
+    g.add(eyeL, eyeR);
+
+    const chain1 = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.032, 6, 14), chainMat);
+    chain1.position.set(0, 1.85, 0);
+    chain1.rotation.x = 0.6;
+    const chain2 = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.032, 6, 14), chainMat);
+    chain2.position.set(0, 1.45, 0);
+    chain2.rotation.x = -0.5;
+    g.add(chain1, chain2);
+
+    const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 1.75, 8), furMat);
+    armL.position.set(-0.48, 1.55, 0.14);
+    armL.rotation.x = -0.3;
+    const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 1.75, 8), furMat);
+    armR.position.set(0.48, 1.55, 0.14);
+    armR.rotation.x = -0.3;
+    g.add(armL, armR);
+
+    const aura = new THREE.PointLight(0xff3b1f, 1.35, 6.5);
+    aura.position.set(0, 2.3, 0.4);
+    g.add(aura);
+
+    return { group: g, head, armL, armR, eyeMat, aura };
+  }
+
+  function createElSilbonMesh() {
+    const g = new THREE.Group();
+    const ghostMat = new THREE.MeshStandardMaterial({
+      color: 0x9aa5b4,
+      emissive: 0x1c2533,
+      emissiveIntensity: 0.5,
+      roughness: 0.45,
+      transparent: true,
+      opacity: 0.88
+    });
+    const hatMat = new THREE.MeshStandardMaterial({ color: 0x2c2824, roughness: 0.85 });
+    const sackMat = new THREE.MeshStandardMaterial({ color: 0x5c4632, roughness: 0.9 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x88e8ff });
+
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.14, 2.45, 10), ghostMat);
+    torso.position.y = 1.55;
+    g.add(torso);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), ghostMat);
+    head.position.set(0, 2.9, 0.04);
+    g.add(head);
+
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.04, 16), hatMat);
+    brim.position.set(0, 3.06, 0.04);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.24, 12), hatMat);
+    crown.position.set(0, 3.18, 0.04);
+    g.add(brim, crown);
+
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+    const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
+    eyeL.position.set(-0.08, 2.92, 0.25);
+    eyeR.position.set(0.08, 2.92, 0.25);
+    g.add(eyeL, eyeR);
+
+    const sack = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 10), sackMat);
+    sack.scale.set(0.9, 1.35, 0.85);
+    sack.position.set(0, 1.95, -0.32);
+    g.add(sack);
+
+    const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 1.9, 8), ghostMat);
+    armL.position.set(-0.36, 1.6, 0.1);
+    const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 1.9, 8), ghostMat);
+    armR.position.set(0.36, 1.6, 0.1);
+    g.add(armL, armR);
+
+    const aura = new THREE.PointLight(0x55bbee, 1.15, 6.5);
+    aura.position.set(0, 2.4, 0.3);
+    g.add(aura);
+
+    return { group: g, head, armL, armR, eyeMat, aura };
+  }
+
+  function createCoyoteMesh() {
+    const g = new THREE.Group();
+    const furMat = new THREE.MeshStandardMaterial({ color: 0x6e5842, roughness: 0.78 });
+    const darkFurMat = new THREE.MeshStandardMaterial({ color: 0x2d241c, roughness: 0.85 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.56, 1.25), furMat);
+    body.position.set(0, 0.85, 0);
+    body.castShadow = true;
+    g.add(body);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 1.18, 0.62);
+    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.44), furMat);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.42), darkFurMat);
+    snout.position.set(0, -0.05, 0.34);
+
+    const earL = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.34, 6), darkFurMat);
+    earL.position.set(-0.13, 0.32, -0.04);
+    const earR = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.34, 6), darkFurMat);
+    earR.position.set(0.13, 0.32, -0.04);
+
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), eyeMat);
+    const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), eyeMat);
+    eyeL.position.set(-0.12, 0.06, 0.21);
+    eyeR.position.set(0.12, 0.06, 0.21);
+
+    headGroup.add(skull, snout, earL, earR, eyeL, eyeR);
+    g.add(headGroup);
+
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.78, 8), darkFurMat);
+    tail.position.set(0, 0.85, -0.88);
+    tail.rotation.x = -0.85;
+    g.add(tail);
+
+    const legGeo = new THREE.CylinderGeometry(0.065, 0.05, 0.62, 8);
+    const legFL = new THREE.Mesh(legGeo, furMat); legFL.position.set(-0.19, 0.31, 0.44);
+    const legFR = new THREE.Mesh(legGeo, furMat); legFR.position.set(0.19, 0.31, 0.44);
+    const legBL = new THREE.Mesh(legGeo, furMat); legBL.position.set(-0.19, 0.31, -0.44);
+    const legBR = new THREE.Mesh(legGeo, furMat); legBR.position.set(0.19, 0.31, -0.44);
+    g.add(legFL, legFR, legBL, legBR);
+
+    const aura = new THREE.PointLight(0xff8811, 1.0, 5.5);
+    aura.position.set(0, 1.3, 0.4);
+    g.add(aura);
+
+    return { group: g, head: headGroup, legs: [legFL, legFR, legBL, legBR], eyeMat, aura };
+  }
+
+  function createMimicMesh() {
+    const g = new THREE.Group();
+    const shellMat = new THREE.MeshStandardMaterial({ color: 0x261d24, roughness: 0.4, metalness: 0.5 });
+    const fleshMat = new THREE.MeshStandardMaterial({ color: 0x6b121c, roughness: 0.25 });
+    const toothMat = new THREE.MeshStandardMaterial({ color: 0xe6dec8, roughness: 0.35 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1e56 });
+
+    const shell = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 0), shellMat);
+    shell.position.y = 1.25;
+    shell.castShadow = true;
+    g.add(shell);
+
+    const maw = new THREE.Mesh(new THREE.SphereGeometry(0.44, 12, 12), fleshMat);
+    maw.position.set(0, 1.25, 0.35);
+    g.add(maw);
+
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.28, 6), toothMat);
+      tooth.position.set(Math.cos(ang) * 0.42, 1.25 + Math.sin(ang) * 0.42, 0.62);
+      tooth.rotation.z = ang - Math.PI / 2;
+      tooth.rotation.x = Math.PI / 2;
+      g.add(tooth);
+    }
+
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    eyeL.position.set(-0.16, 1.48, 0.68);
+    eyeR.position.set(0.16, 1.48, 0.68);
+    g.add(eyeL, eyeR);
+
+    const tendrilGeo = new THREE.CylinderGeometry(0.045, 0.02, 1.35, 6);
+    const armL = new THREE.Mesh(tendrilGeo, shellMat);
+    armL.position.set(-0.65, 1.05, 0.25);
+    armL.rotation.z = 0.45;
+    const armR = new THREE.Mesh(tendrilGeo, shellMat);
+    armR.position.set(0.65, 1.05, 0.25);
+    armR.rotation.z = -0.45;
+    g.add(armL, armR);
+
+    const aura = new THREE.PointLight(0xff2266, 1.2, 6.0);
+    aura.position.set(0, 1.5, 0.5);
+    g.add(aura);
+
+    return { group: g, head: shell, armL, armR, eyeMat, aura };
+  }
+
+
+  function createCuteSasukeMesh() {
+    const g = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf5d6c0, roughness: 0.55 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x111218, roughness: 0.75 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0x1d2b53, roughness: 0.7 });
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0xedf0f7, roughness: 0.65 });
+    const shortsMat = new THREE.MeshStandardMaterial({ color: 0xe6e9f0, roughness: 0.75 });
+    const bandMat = new THREE.MeshStandardMaterial({ color: 0x1f283d, roughness: 0.6 });
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0xb8c2d1, metalness: 0.85, roughness: 0.25 });
+    const sharinganMat = new THREE.MeshBasicMaterial({ color: 0xff1e27 });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
+    const blushMat = new THREE.MeshBasicMaterial({ color: 0xff859b });
+    const chidoriMat = new THREE.MeshBasicMaterial({ color: 0x6be8ff });
+
+    // Chibi torso & white high Uchiha collar
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.26), shirtMat);
+    torso.position.y = 0.66;
+    torso.castShadow = true;
+    g.add(torso);
+
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.14, 12, 1, true), collarMat);
+    collar.position.set(0, 0.9, 0);
+    g.add(collar);
+
+    const shorts = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.18, 0.25), shortsMat);
+    shorts.position.y = 0.38;
+    g.add(shorts);
+
+    // Chibi legs
+    const legGeo = new THREE.BoxGeometry(0.15, 0.3, 0.16);
+    const legL = new THREE.Mesh(legGeo, skinMat);
+    legL.position.set(-0.11, 0.15, 0);
+    const legR = new THREE.Mesh(legGeo, skinMat);
+    legR.position.set(0.11, 0.15, 0);
+    g.add(legL, legR);
+
+    // Oversized cute chibi head
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 1.24, 0);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.52, 0.52), skinMat);
+    head.castShadow = true;
+    headGroup.add(head);
+
+    // Forehead protector & metal plate
+    const headband = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.11, 0.54), bandMat);
+    headband.position.set(0, 0.14, 0);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.03), plateMat);
+    plate.position.set(0, 0.14, 0.275);
+    headGroup.add(headband, plate);
+
+    // Spiky Uchiha hair & bangs framing face
+    const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.16, 0.56), hairMat);
+    hairTop.position.set(0, 0.28, -0.02);
+    headGroup.add(hairTop);
+
+    const bangL = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.34, 5), hairMat);
+    bangL.position.set(-0.23, 0.02, 0.25);
+    bangL.rotation.z = 0.12;
+    const bangR = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.34, 5), hairMat);
+    bangR.position.set(0.23, 0.02, 0.25);
+    bangR.rotation.z = -0.12;
+    headGroup.add(bangL, bangR);
+
+    for (let i = 0; i < 5; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 6), hairMat);
+      spike.position.set((i - 2) * 0.11, 0.14 + Math.abs(2 - i) * 0.03, -0.32);
+      spike.rotation.x = -1.05;
+      spike.rotation.z = (i - 2) * -0.18;
+      headGroup.add(spike);
+    }
+
+    // Big cute Sharingan eyes + rosy cheeks + tiny pout
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 10), sharinganMat);
+    const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 10), sharinganMat);
+    eyeL.position.set(-0.14, -0.01, 0.255);
+    eyeR.position.set(0.14, -0.01, 0.255);
+
+    const pupilL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), pupilMat);
+    const pupilR = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), pupilMat);
+    pupilL.position.set(-0.14, -0.01, 0.305);
+    pupilR.position.set(0.14, -0.01, 0.305);
+
+    const blushL = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10), blushMat);
+    blushL.position.set(-0.18, -0.09, 0.262);
+    const blushR = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10), blushMat);
+    blushR.position.set(0.18, -0.09, 0.262);
+
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.018, 0.01), pupilMat);
+    mouth.position.set(0, -0.13, 0.262);
+
+    headGroup.add(eyeL, eyeR, pupilL, pupilR, blushL, blushR, mouth);
+    g.add(headGroup);
+
+    // Cute chibi arms + glowing mini Chidori orb attached to left hand
+    const armGeo = new THREE.BoxGeometry(0.13, 0.36, 0.13);
+    const armL = new THREE.Mesh(armGeo, skinMat);
+    armL.position.set(-0.29, 0.68, 0.08);
+    armL.rotation.x = -0.35;
+
+    const chidori = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), chidoriMat);
+    chidori.position.set(0, -0.22, 0.14);
+    armL.add(chidori);
+
+    const armR = new THREE.Mesh(armGeo, skinMat);
+    armR.position.set(0.29, 0.68, 0);
+    g.add(armL, armR);
+
+    const aura = new THREE.PointLight(0x38bdf8, 1.35, 6.2);
+    aura.position.set(0, 1.1, 0.35);
+    g.add(aura);
+
+    return { group: g, head: headGroup, armL, armR, legs: [legL, legR], chidori, eyeMat: sharinganMat, aura };
+  }
+
+  let roamingEntities = [];
+
+  function spawnRoamingEntities() {
+    roamingEntities.forEach(ent => scene.remove(ent.parts.group));
+    roamingEntities = [];
+
+    const configs = [
+      {
+        id: 'krampus',
+        name: 'Krampus',
+        build: createKrampusMesh,
+        startPos: new THREE.Vector3(2.5 * CELL, 0, 2.5 * CELL),
+        targetPos: new THREE.Vector3(14.5 * CELL, 0, 2.5 * CELL),
+        patrolSpeed: 3.1,
+        chaseSpeed: 5.7,
+        spotCue: 'Krampus spotted you! Run!'
+      },
+      {
+        id: 'silbon',
+        name: 'El Silbón',
+        build: createElSilbonMesh,
+        startPos: new THREE.Vector3(16.5 * CELL, 0, 2.5 * CELL),
+        targetPos: new THREE.Vector3(12.5 * CELL, 0, 8.5 * CELL),
+        patrolSpeed: 3.3,
+        chaseSpeed: 6.0,
+        spotCue: 'El Silbón heard you and is chasing!'
+      },
+      {
+        id: 'coyote',
+        name: 'Coyote',
+        build: createCoyoteMesh,
+        startPos: new THREE.Vector3(1.5 * CELL, 0, 13.5 * CELL),
+        targetPos: new THREE.Vector3(6.5 * CELL, 0, 11.5 * CELL),
+        patrolSpeed: 3.8,
+        chaseSpeed: 6.6,
+        spotCue: 'A Coyote locked onto you—sprint!'
+      },
+      {
+        id: 'mimic',
+        name: 'Mimic',
+        build: createMimicMesh,
+        startPos: new THREE.Vector3(16.5 * CELL, 0, 14.5 * CELL),
+        targetPos: new THREE.Vector3(11.5 * CELL, 0, 15.5 * CELL),
+        patrolSpeed: 2.9,
+        chaseSpeed: 5.9,
+        spotCue: 'A Mimic revealed itself and is charging!'
+      },
+      {
+        id: 'sasuke',
+        name: 'Cute Sasuke Uchiha',
+        build: createCuteSasukeMesh,
+        startPos: new THREE.Vector3(8.5 * CELL, 0, 7.5 * CELL),
+        targetPos: new THREE.Vector3(12.5 * CELL, 0, 13.5 * CELL),
+        patrolSpeed: 3.5,
+        chaseSpeed: 6.4,
+        spotCue: 'Cute Sasuke activated his Sharingan and Chidori — RUN!'
+      }
+    ];
+
+    configs.forEach(cfg => {
+      const parts = cfg.build();
+      scene.add(parts.group);
+      roamingEntities.push({
+        id: cfg.id,
+        name: cfg.name,
+        parts,
+        pos: cfg.startPos.clone(),
+        target: cfg.targetPos.clone(),
+        patrolSpeed: cfg.patrolSpeed,
+        chaseSpeed: cfg.chaseSpeed,
+        spotCue: cfg.spotCue,
+        state: 'PATROL',
+        alertTimer: 0,
+        attackCooldown: 0,
+        attackSwing: 0,
+        animTimer: Math.random() * 6
+      });
+    });
+  }
+
+  // --- GAMEPLAY STATE & CAMERA MODE ---
+  let gameState = 'MENU';
+  let thirdPerson = true;
+
+  // Fast Camera Rotation Sensitivities
+  const MOUSE_LOCK_SENS = 0.0044;
+  const MOUSE_DRAG_SENS_X = 0.0078;
+  const MOUSE_DRAG_SENS_Y = 0.0072;
+  const TOUCH_LOOK_SENS_X = 0.0105;
+  const TOUCH_LOOK_SENS_Y = 0.0088;
+
+  const player = {
+    pos: new THREE.Vector3(8.5 * CELL, 1.72, 16.5 * CELL),
+    yaw: 0,
+    pitch: -0.15,
+    radius: 0.65,
+    walkSpeed: 4.9,
+    sprintSpeed: 8.3,
+    health: 100,
+    damageFlash: 0,
+    knockbackVel: new THREE.Vector3(0, 0, 0),
+    battery: 100,
+    stamina: 100,
+    flashlightOn: true,
+    fuses: 0,
+    powerOn: false,
+    bobTimer: 0
+  };
+
+  // UI Refs
+  const startScreen = document.getElementById('start-screen');
+  const pauseScreen = document.getElementById('pause-screen');
+  const gameoverScreen = document.getElementById('gameover-screen');
+  const winScreen = document.getElementById('win-screen');
+  const hud = document.getElementById('hud');
+  const topControls = document.getElementById('top-controls');
+  const mobileControls = document.getElementById('mobile-controls');
+  const camToggleBtn = document.getElementById('cam-toggle-btn');
+  const objectiveText = document.getElementById('objective-text');
+  const healthLabel = document.getElementById('health-label');
+  const healthFill = document.getElementById('health-fill');
+  const batteryFill = document.getElementById('battery-fill');
+  const staminaFill = document.getElementById('stamina-fill');
+  const subtitleBox = document.getElementById('subtitle-box');
+  const interactPrompt = document.getElementById('interact-prompt');
+  const crosshair = document.getElementById('crosshair');
+  const bloodVignette = document.getElementById('blood-vignette');
+  const deathMsg = document.getElementById('death-msg');
+
+  let subTimeout = null;
+  function showSubtitle(text, ms = 3500) {
+    subtitleBox.textContent = text;
+    subtitleBox.style.opacity = '1';
+    clearTimeout(subTimeout);
+    subTimeout = setTimeout(() => { subtitleBox.style.opacity = '0'; }, ms);
+  }
+
+  function toggleCameraMode() {
+    thirdPerson = !thirdPerson;
+    camToggleBtn.textContent = thirdPerson ? 'VIEW: 3RD PERSON' : 'VIEW: 1ST PERSON';
+    playerAvatar.visible = thirdPerson;
+    showSubtitle(thirdPerson ? 'Switched to 3rd-Person Over-Shoulder Camera' : 'Switched to 1st-Person Camera', 1800);
+  }
+
+  function resetSession() {
+    buildWorld();
+    spawnRoamingEntities();
+
+    player.pos.set(8.5 * CELL, 1.72, 16.5 * CELL);
+    player.yaw = 0;
+    player.pitch = thirdPerson ? -0.18 : 0;
+    player.health = 100;
+    player.damageFlash = 0;
+    player.knockbackVel.set(0, 0, 0);
+    player.battery = 100;
+    player.stamina = 100;
+    player.flashlightOn = true;
+    player.fuses = 0;
+    player.powerOn = false;
+    playerAvatar.visible = thirdPerson;
+
+    bloodVignette.style.opacity = '0';
+    updateHUD();
+    showSubtitle("Krampus, El Silbón, a Coyote, Mimics, and Cute Sasuke roam the halls. Don't let his cuteness fool you!", 4500);
+  }
+
+  function updateHUD() {
+    if (player.powerOn) {
+      objectiveText.textContent = "ESCAPE THROUGH THE NORTH EXIT!";
+      objectiveText.style.color = "#86efac";
+    } else if (player.fuses >= 4) {
+      objectiveText.textContent = "Restore power at the Central Breaker";
+      objectiveText.style.color = "#fde047";
+    } else {
+      objectiveText.textContent = `Find all 4 Breaker Fuses (${player.fuses} / 4)`;
+      objectiveText.style.color = "#ececf2";
+    }
+    healthLabel.textContent = `HP ${Math.max(0, Math.round(player.health))}%`;
+    healthFill.style.width = `${Math.max(0, player.health)}%`;
+    healthFill.style.background = player.health <= 25 ? '#ef4444' : (player.health <= 60 ? '#f59e0b' : '#22c55e');
+    batteryFill.style.width = `${Math.max(0, player.battery)}%`;
+    batteryFill.style.background = player.battery < 25 ? '#ef4444' : '#e6d690';
+    staminaFill.style.width = `${Math.max(0, player.stamina)}%`;
+  }
+
+  function isBlocked(x, z, r) {
+    const minC = Math.floor((x - r) / CELL);
+    const maxC = Math.floor((x + r) / CELL);
+    const minR = Math.floor((z - r) / CELL);
+    const maxR = Math.floor((z + r) / CELL);
+    for (let row = minR; row <= maxR; row++) {
+      for (let col = minC; col <= maxC; col++) {
+        if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return true;
+        const cell = grid[row][col];
+        if (cell === 1 || cell === 2) return true;
+      }
+    }
+    return false;
+  }
+
+  function moveWithSlide(pos, dx, dz, radius) {
+    if (!isBlocked(pos.x + dx, pos.z, radius)) pos.x += dx;
+    if (!isBlocked(pos.x, pos.z + dz, radius)) pos.z += dz;
+  }
+
+  function hasClearSight(p1, p2) {
+    const dist = p1.distanceTo(p2);
+    const steps = Math.ceil(dist / 0.8);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const sx = p1.x + (p2.x - p1.x) * t;
+      const sz = p1.z + (p2.z - p1.z) * t;
+      if (isBlocked(sx, sz, 0.15)) return false;
+    }
+    return true;
+  }
+
+  // --- CHROME + THIRD-PARTY IFRAME + MOBILE INPUT HANDLERS ---
+  const keys = {};
+  const touchState = { moveX: 0, moveY: 0, sprinting: false };
+  let isMouseDragging = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+
+  function toggleFlashlight() {
+    if (gameState !== 'PLAYING') return;
+    if (player.battery > 0) {
+      player.flashlightOn = !player.flashlightOn;
+      playSFX(680, 0.05, 'square', 0.08, 220);
+      document.getElementById('btn-light').classList.toggle('active', player.flashlightOn);
+    } else {
+      showSubtitle("Flashlight battery depleted.");
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (e.code === 'KeyF') toggleFlashlight();
+    if (e.code === 'KeyE' && gameState === 'PLAYING') tryInteract();
+    if (e.code === 'KeyV' && gameState === 'PLAYING') toggleCameraMode();
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  renderer.domElement.addEventListener('mousedown', (e) => {
+    if (gameState !== 'PLAYING') return;
+    isMouseDragging = true;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    if (!isTouchDevice && document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
+      try {
+        const promise = renderer.domElement.requestPointerLock();
+        if (promise && promise.catch) promise.catch(() => {});
+      } catch (err) {}
+    }
+  });
+
+  window.addEventListener('mouseup', () => { isMouseDragging = false; });
+
+  window.addEventListener('mousemove', (e) => {
+    if (gameState !== 'PLAYING') return;
+    if (document.pointerLockElement === renderer.domElement) {
+      player.yaw -= e.movementX * MOUSE_LOCK_SENS;
+      player.pitch -= e.movementY * MOUSE_LOCK_SENS;
+      player.pitch = Math.max(-Math.PI * 0.42, Math.min(Math.PI * 0.38, player.pitch));
+    } else if (isMouseDragging) {
+      const dx = e.clientX - lastMouseX;
+      const dy = e.clientY - lastMouseY;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      player.yaw -= dx * MOUSE_DRAG_SENS_X;
+      player.pitch -= dy * MOUSE_DRAG_SENS_Y;
+      player.pitch = Math.max(-Math.PI * 0.42, Math.min(Math.PI * 0.38, player.pitch));
+    }
+  });
+
+  // Mobile Touch Virtual Joystick
+  const joyZone = document.getElementById('joystick-zone');
+  const joyKnob = document.getElementById('joystick-knob');
+  let joyTouchId = null;
+
+  joyZone.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    joyTouchId = t.identifier;
+    updateJoystick(t);
+  }, { passive: false });
+
+  joyZone.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyTouchId) updateJoystick(t);
+    }
+  }, { passive: false });
+
+  function resetJoystick() {
+    joyTouchId = null;
+    touchState.moveX = 0;
+    touchState.moveY = 0;
+    joyKnob.style.transform = 'translate(0px, 0px)';
+  }
+  joyZone.addEventListener('touchend', resetJoystick);
+  joyZone.addEventListener('touchcancel', resetJoystick);
+
+  function updateJoystick(touch) {
+    const rect = joyZone.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.38;
+    let dx = touch.clientX - cx;
+    let dy = touch.clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    touchState.moveX = dx / maxR;
+    touchState.moveY = -dy / maxR;
+  }
+
+  // Mobile Touch Camera Drag Zone (Fast Rotation)
+  const lookZone = document.getElementById('look-zone');
+  let lookTouchId = null;
+  let lastTouchX = 0;
+  let lastTouchY = 0;
+
+  lookZone.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    lookTouchId = t.identifier;
+    lastTouchX = t.clientX;
+    lastTouchY = t.clientY;
+  }, { passive: false });
+
+  lookZone.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === lookTouchId) {
+        const dx = t.clientX - lastTouchX;
+        const dy = t.clientY - lastTouchY;
+        lastTouchX = t.clientX;
+        lastTouchY = t.clientY;
+        player.yaw -= dx * TOUCH_LOOK_SENS_X;
+        player.pitch -= dy * TOUCH_LOOK_SENS_Y;
+        player.pitch = Math.max(-Math.PI * 0.42, Math.min(Math.PI * 0.38, player.pitch));
+      }
+    }
+  }, { passive: false });
+
+  lookZone.addEventListener('touchend', () => { lookTouchId = null; });
+  lookZone.addEventListener('touchcancel', () => { lookTouchId = null; });
+
+  // Mobile Action Buttons (Including Dedicated RUN Button)
+  const btnLight = document.getElementById('btn-light');
+  const btnSprint = document.getElementById('btn-sprint');
+  const btnInteract = document.getElementById('btn-interact');
+
+  btnLight.addEventListener('touchstart', (e) => { e.preventDefault(); toggleFlashlight(); }, { passive: false });
+  btnLight.addEventListener('click', toggleFlashlight);
+
+  function setMobileRun(active) {
+    touchState.sprinting = active;
+    btnSprint.classList.toggle('active', active);
+  }
+  btnSprint.addEventListener('touchstart', (e) => { e.preventDefault(); setMobileRun(true); }, { passive: false });
+  btnSprint.addEventListener('touchend', (e) => { e.preventDefault(); setMobileRun(false); }, { passive: false });
+  btnSprint.addEventListener('touchcancel', () => setMobileRun(false));
+  btnSprint.addEventListener('mousedown', () => setMobileRun(true));
+  btnSprint.addEventListener('mouseup', () => setMobileRun(false));
+  btnSprint.addEventListener('mouseleave', () => setMobileRun(false));
+
+  btnInteract.addEventListener('touchstart', (e) => { e.preventDefault(); tryInteract(); }, { passive: false });
+  btnInteract.addEventListener('click', tryInteract);
+  interactPrompt.addEventListener('click', tryInteract);
+
+  let hoveredItem = null;
+  function checkLookInteractable() {
+    hoveredItem = null;
+    const forwardDir = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+
+    let bestDist = 3.6;
+    for (const item of interactables) {
+      if (item.collected) continue;
+      const toItem = new THREE.Vector3().subVectors(item.pos, player.pos);
+      toItem.y = 0;
+      const dist = toItem.length();
+      if (dist < bestDist) {
+        toItem.normalize();
+        if (forwardDir.dot(toItem) > 0.55) {
+          bestDist = dist;
+          hoveredItem = item;
+        }
+      }
+    }
+
+    if (hoveredItem) {
+      interactPrompt.textContent = hoveredItem.label;
+      interactPrompt.style.opacity = '1';
+      crosshair.classList.add('active');
+    } else {
+      interactPrompt.style.opacity = '0';
+      crosshair.classList.remove('active');
+    }
+  }
+
+  function tryInteract() {
+    if (gameState !== 'PLAYING' || !hoveredItem) return;
+
+    if (hoveredItem.type === 'fuse') {
+      hoveredItem.collected = true;
+      hoveredItem.mesh.visible = false;
+      hoveredItem.light.visible = false;
+      player.fuses++;
+      playSFX(360, 0.16, 'triangle', 0.16, 720);
+      showSubtitle(`Picked up Breaker Fuse (${player.fuses}/4).`);
+      updateHUD();
+    } else if (hoveredItem.type === 'battery') {
+      hoveredItem.collected = true;
+      hoveredItem.mesh.visible = false;
+      player.battery = Math.min(100, player.battery + 55);
+      playSFX(440, 0.14, 'sine', 0.14, 880);
+      showSubtitle("Inserted fresh battery (+55% power).");
+      updateHUD();
+    } else if (hoveredItem.type === 'breaker') {
+      if (player.powerOn) {
+        showSubtitle("Power is already active! Head to the North Exit!");
+      } else if (player.fuses >= 4) {
+        player.powerOn = true;
+        breakerLight.color.setHex(0x22ff55);
+        exitLight.color.setHex(0x22ff55);
+        playSFX(110, 0.7, 'sawtooth', 0.25, 240);
+
+        exitDoorMeshes.forEach(d => {
+          grid[d.r][d.c] = 0;
+          d.mesh.visible = false;
+        });
+
+        roamingEntities.forEach(ent => {
+          ent.state = 'CHASE';
+          ent.target.copy(player.pos);
+          ent.alertTimer = 10;
+        });
+        showSubtitle("BREAKER ONLINE! Everything is chasing you — RUN TO THE NORTH EXIT!", 5000);
+        updateHUD();
+      } else {
+        playSFX(180, 0.12, 'square', 0.12, 120);
+        showSubtitle(`Breaker requires ${4 - player.fuses} more fuse(s).`);
+      }
+    }
+  }
+
+  function damagePlayer(amount, attackerName, attackerPos) {
+    if (gameState !== 'PLAYING') return;
+    player.health = Math.max(0, player.health - amount);
+    player.damageFlash = 0.95;
+
+    // Physical knockback push away from the attacking monster
+    if (attackerPos) {
+      const pushDir = new THREE.Vector3().subVectors(player.pos, attackerPos);
+      pushDir.y = 0;
+      if (pushDir.lengthSq() > 0.001) {
+        pushDir.normalize();
+        player.knockbackVel.copy(pushDir).multiplyScalar(14.5);
+      }
+    }
+
+    // Camera flinch & screen shake
+    player.pitch = Math.min(Math.PI * 0.38, player.pitch + 0.14);
+    container.classList.remove('hit-shake');
+    void container.offsetWidth;
+    container.classList.add('hit-shake');
+
+    updateHUD();
+
+    if (player.health <= 0) {
+      triggerPlayerDeath(attackerName);
+    } else {
+      playSFX(155, 0.16, 'sawtooth', 0.34, 48);
+      playSFX(92, 0.26, 'square', 0.28, 36);
+      showSubtitle(`${attackerName} hit you! -${amount}% HP (${player.health}% remaining)`, 2000);
+    }
+  }
+
+  function triggerPlayerDeath(killerName) {
+    gameState = 'GAMEOVER';
+    setMobileRun(false);
+    if (document.exitPointerLock) try { document.exitPointerLock(); } catch (e) {}
+    playJumpscareAudio();
+    hud.classList.add('hidden');
+    topControls.classList.add('hidden');
+    mobileControls.classList.add('hidden');
+    bloodVignette.style.opacity = '0.92';
+    deathMsg.textContent = `${killerName} caught you in the hall. Restart to try again.`;
+    gameoverScreen.classList.remove('hidden');
+  }
+
+  // --- MAIN GAME LOOP ---
+  let lastTime = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    flickeringLights.forEach(fl => {
+      fl.timer -= dt;
+      if (fl.timer <= 0) {
+        const on = Math.random() > 0.28;
+        fl.light.intensity = on ? (0.6 + Math.random() * 0.5) : 0.05;
+        fl.tube.material.color.setHex(on ? 0x99aabb : 0x22252a);
+        fl.timer = on ? (0.08 + Math.random() * 0.9) : (0.04 + Math.random() * 0.14);
+      }
+    });
+
+    interactables.forEach(it => {
+      if (!it.collected && it.type === 'fuse') {
+        it.mesh.rotation.y += dt * 1.8;
+      }
+    });
+
+    if (gameState === 'PLAYING') {
+      let forward = touchState.moveY;
+      let right = touchState.moveX;
+      if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) right += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) right -= 1;
+
+      const mag = Math.hypot(forward, right);
+      const moving = mag > 0.12;
+      const sprinting = moving && (keys['ShiftLeft'] || keys['ShiftRight'] || touchState.sprinting) && player.stamina > 3;
+
+      if (sprinting) {
+        player.stamina = Math.max(0, player.stamina - dt * 22);
+      } else {
+        player.stamina = Math.min(100, player.stamina + dt * 18);
+      }
+
+      // Apply physical knockback when hit by a monster
+      if (player.knockbackVel.lengthSq() > 0.04) {
+        moveWithSlide(player.pos, player.knockbackVel.x * dt, player.knockbackVel.z * dt, player.radius);
+        player.knockbackVel.multiplyScalar(Math.max(0, 1 - dt * 9.5));
+      } else {
+        player.knockbackVel.set(0, 0, 0);
+      }
+
+      let noiseRange = 0;
+      if (moving) {
+        const nf = forward / Math.max(1, mag);
+        const nr = right / Math.max(1, mag);
+        const sinY = Math.sin(player.yaw);
+        const cosY = Math.cos(player.yaw);
+
+        const vx = -sinY * nf + cosY * nr;
+        const vz = -cosY * nf - sinY * nr;
+
+        const spd = sprinting ? player.sprintSpeed : player.walkSpeed;
+        moveWithSlide(player.pos, vx * spd * dt, vz * spd * dt, player.radius);
+
+        player.bobTimer += dt * (sprinting ? 14 : 9);
+        stepTimer -= dt * (sprinting ? 1.65 : 1.0);
+        if (stepTimer <= 0) {
+          stepTimer = 0.48;
+          playSFX(sprinting ? 85 : 62, 0.07, 'triangle', sprinting ? 0.1 : 0.04, 32);
+        }
+        noiseRange = sprinting ? 18 : 6.5;
+
+        const swing = Math.sin(player.bobTimer) * (sprinting ? 0.65 : 0.4);
+        avLegL.rotation.x = swing;
+        avLegR.rotation.x = -swing;
+        avArmL.rotation.x = -swing * 0.8;
+      } else {
+        player.bobTimer = 0;
+        avLegL.rotation.x *= 0.8;
+        avLegR.rotation.x *= 0.8;
+        avArmL.rotation.x *= 0.8;
+      }
+
+      playerAvatar.position.set(player.pos.x, 0, player.pos.z);
+      playerAvatar.rotation.y = player.yaw;
+      avArmRGroup.rotation.x = player.pitch * 0.65;
+
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = player.yaw;
+      camera.rotation.x = player.pitch;
+
+      const aimDir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
+      const rightDir = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+      if (thirdPerson) {
+        const idealCamPos = new THREE.Vector3(player.pos.x, 1.85, player.pos.z)
+          .addScaledVector(aimDir, -2.55)
+          .addScaledVector(rightDir, 0.55);
+        idealCamPos.y = Math.max(0.55, Math.min(WALL_H - 0.35, idealCamPos.y));
+
+        const headOrigin = new THREE.Vector3(player.pos.x, 1.75, player.pos.z);
+        const camVec = new THREE.Vector3().subVectors(idealCamPos, headOrigin);
+        const targetDist = camVec.length();
+        camVec.normalize();
+        let safeDist = targetDist;
+        for (let d = 0.25; d <= targetDist; d += 0.2) {
+          const testX = headOrigin.x + camVec.x * d;
+          const testZ = headOrigin.z + camVec.z * d;
+          if (isBlocked(testX, testZ, 0.28)) {
+            safeDist = Math.max(0.25, d - 0.25);
+            break;
+          }
+        }
+        camera.position.copy(headOrigin).addScaledVector(camVec, safeDist);
+      } else {
+        const bobOffset = moving ? Math.sin(player.bobTimer) * (sprinting ? 0.08 : 0.04) : 0;
+        camera.position.set(player.pos.x, player.pos.y + bobOffset, player.pos.z);
+      }
+
+      playerAura.position.set(player.pos.x, 1.7, player.pos.z);
+
+      if (player.flashlightOn && player.battery > 0) {
+        player.battery -= dt * 1.85;
+        if (player.battery <= 0) {
+          player.battery = 0;
+          player.flashlightOn = false;
+          document.getElementById('btn-light').classList.remove('active');
+          showSubtitle("Your flashlight died!");
+        }
+      }
+
+      const lowBatFlicker = player.battery < 22 && Math.random() < 0.08;
+      flashlight.visible = player.flashlightOn && player.battery > 0 && !lowBatFlicker;
+
+      if (thirdPerson) {
+        flashlight.position.set(player.pos.x, 1.45, player.pos.z).addScaledVector(rightDir, 0.38);
+      } else {
+        flashlight.position.copy(camera.position);
+      }
+      flashlightTarget.position.copy(flashlight.position).addScaledVector(aimDir, 10);
+
+      // Update All Roaming Entities (Krampus, El Silbón, Coyote, Mimic)
+      let closestThreatDist = Infinity;
+      const detectDist = player.flashlightOn ? 20.0 : 8.5;
+
+      for (const ent of roamingEntities) {
+        const distToPlayer = player.pos.distanceTo(ent.pos);
+        if (distToPlayer < closestThreatDist) closestThreatDist = distToPlayer;
+
+        const canSee = hasClearSight(ent.pos, player.pos);
+        const wasChasing = ent.state === 'CHASE';
+
+        if (canSee && distToPlayer < detectDist) {
+          ent.state = 'CHASE';
+          ent.target.copy(player.pos);
+          ent.alertTimer = 5.5;
+          if (!wasChasing) {
+            playSpotCue(ent.id);
+            showSubtitle(ent.spotCue, 2400);
+          }
+        } else if (distToPlayer < noiseRange) {
+          if (ent.state !== 'CHASE') ent.state = 'INVESTIGATE';
+          ent.target.copy(player.pos);
+          ent.alertTimer = 3.5;
+        }
+
+        if (ent.state !== 'PATROL') {
+          ent.alertTimer -= dt;
+          if (ent.alertTimer <= 0 && !canSee) {
+            ent.state = 'PATROL';
+          }
+        }
+
+        if (ent.state === 'PATROL' && ent.pos.distanceTo(ent.target) < 2.2) {
+          for (let tries = 0; tries < 25; tries++) {
+            const rc = 1 + Math.floor(Math.random() * (COLS - 2));
+            const rr = 1 + Math.floor(Math.random() * (ROWS - 2));
+            if (grid[rr][rc] === 0) {
+              ent.target.set((rc + 0.5) * CELL, 0, (rr + 0.5) * CELL);
+              break;
+            }
+          }
+        }
+
+        const toTarget = new THREE.Vector3().subVectors(ent.target, ent.pos);
+        toTarget.y = 0;
+        if (toTarget.lengthSq() > 0.01) {
+          toTarget.normalize();
+          const speed = ent.state === 'CHASE' ? ent.chaseSpeed : ent.patrolSpeed;
+          const oldX = ent.pos.x;
+          const oldZ = ent.pos.z;
+          moveWithSlide(ent.pos, toTarget.x * speed * dt, toTarget.z * speed * dt, 0.62);
+
+          if (Math.hypot(ent.pos.x - oldX, ent.pos.z - oldZ) < 0.01) {
+            const side = Math.sin(now * 0.0023 + ent.animTimer) > 0 ? 1 : -1;
+            moveWithSlide(ent.pos, -toTarget.z * side * speed * dt, toTarget.x * side * speed * dt, 0.62);
+          }
+          ent.parts.group.rotation.y = Math.atan2(toTarget.x, toTarget.z);
+        }
+
+        if (ent.attackSwing > 0) {
+          ent.attackSwing = Math.max(0, ent.attackSwing - dt * 2.8);
+        }
+        if (ent.attackCooldown > 0) {
+          ent.attackCooldown = Math.max(0, ent.attackCooldown - dt);
+        }
+
+        // Trigger real melee attack & lunge when within strike range
+        const strikeRange = ent.id === 'sasuke' ? 2.15 : 2.05;
+        if (distToPlayer < strikeRange && hasClearSight(ent.pos, player.pos) && ent.attackCooldown <= 0) {
+          ent.state = 'CHASE';
+          ent.attackSwing = 1.0;
+
+          // Physical forward lunge toward player during the strike
+          const lungeDir = new THREE.Vector3().subVectors(player.pos, ent.pos);
+          lungeDir.y = 0;
+          if (lungeDir.lengthSq() > 0.001) {
+            lungeDir.normalize();
+            moveWithSlide(ent.pos, lungeDir.x * 0.55, lungeDir.z * 0.55, 0.62);
+          }
+
+          if (ent.id === 'sasuke') {
+            playSFX(2200, 0.35, 'sawtooth', 0.42, 420);
+            damagePlayer(100, 'Cute Sasuke Uchiha (Chidori One-Hit)', ent.pos);
+            break;
+          } else {
+            ent.attackCooldown = 1.15;
+            damagePlayer(20, ent.name, ent.pos);
+            if (gameState !== 'PLAYING') break;
+          }
+        }
+
+        ent.animTimer += dt * (ent.state === 'CHASE' ? 13 : 5.5);
+        const lungeLift = ent.attackSwing > 0 ? Math.sin(ent.attackSwing * Math.PI) * 0.35 : 0;
+        ent.parts.group.position.set(ent.pos.x, Math.abs(Math.sin(ent.animTimer)) * 0.14 + lungeLift, ent.pos.z);
+
+        const strikeAngle = ent.attackSwing > 0 ? Math.sin(ent.attackSwing * Math.PI) * 1.45 : 0;
+
+        if (ent.id === 'coyote' && ent.parts.legs) {
+          const swing = Math.sin(ent.animTimer) * 0.65;
+          ent.parts.legs[0].rotation.x = swing - strikeAngle * 0.8;
+          ent.parts.legs[1].rotation.x = -swing - strikeAngle * 0.8;
+          ent.parts.legs[2].rotation.x = -swing;
+          ent.parts.legs[3].rotation.x = swing;
+          ent.parts.group.rotation.x = -strikeAngle * 0.25;
+        } else if (ent.id === 'sasuke') {
+          const swing = Math.sin(ent.animTimer * 1.2) * 0.55;
+          ent.parts.legs[0].rotation.x = swing;
+          ent.parts.legs[1].rotation.x = -swing;
+          ent.parts.head.rotation.z = Math.sin(ent.animTimer * 1.4) * 0.16;
+          ent.parts.armL.rotation.x = -0.55 + Math.sin(ent.animTimer) * 0.2 - strikeAngle * 0.95;
+          ent.parts.armR.rotation.x = -swing * 0.7 + strikeAngle * 0.5;
+          const pulse = (ent.state === 'CHASE' ? 1.45 : 0.9) + strikeAngle * 1.6 + Math.sin(now * 0.03) * 0.25;
+          ent.parts.chidori.scale.setScalar(pulse);
+        } else {
+          ent.parts.group.rotation.x = 0;
+          if (ent.parts.head) ent.parts.head.rotation.z = Math.sin(ent.animTimer * 1.6) * 0.24;
+          if (ent.parts.armL) ent.parts.armL.rotation.x = -0.25 + Math.sin(ent.animTimer) * 0.35 - strikeAngle;
+          if (ent.parts.armR) ent.parts.armR.rotation.x = -0.25 - Math.sin(ent.animTimer) * 0.35 - strikeAngle;
+        }
+      }
+
+      if (gameState === 'PLAYING') {
+        if (player.damageFlash > 0) {
+          player.damageFlash = Math.max(0, player.damageFlash - dt * 1.9);
+        }
+        const threatOpacity = closestThreatDist < 16 ? (1 - (closestThreatDist / 16)) * 0.78 : 0;
+        const lowHealthTint = player.health <= 40 ? ((40 - player.health) / 40) * 0.45 : 0;
+        bloodVignette.style.opacity = Math.min(0.95, Math.max(threatOpacity, player.damageFlash, lowHealthTint)).toFixed(2);
+
+        if (closestThreatDist < 16) {
+          const threat = 1 - (closestThreatDist / 16);
+          heartTimer -= dt * (1 + threat * 2.2);
+          if (heartTimer <= 0) {
+            heartTimer = 0.85;
+            playSFX(52, 0.14, 'sine', 0.25 * threat, 28);
+            setTimeout(() => playSFX(44, 0.18, 'sine', 0.18 * threat, 24), 140);
+          }
+        }
+
+        if (player.powerOn && player.pos.z < CELL * 0.85) {
+          gameState = 'WIN';
+          setMobileRun(false);
+          if (document.exitPointerLock) try { document.exitPointerLock(); } catch (e) {}
+          playSFX(440, 1.1, 'sine', 0.22, 660);
+          hud.classList.add('hidden');
+          topControls.classList.add('hidden');
+          mobileControls.classList.add('hidden');
+          bloodVignette.style.opacity = '0';
+          winScreen.classList.remove('hidden');
+        }
+
+        checkLookInteractable();
+        updateHUD();
+      }
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  function startOrRestart() {
+    initAudio();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    startScreen.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    winScreen.classList.add('hidden');
+    hud.classList.remove('hidden');
+    topControls.classList.remove('hidden');
+    if (isTouchDevice) mobileControls.classList.remove('hidden');
+    btnLight.classList.add('active');
+    setMobileRun(false);
+    resetSession();
+    gameState = 'PLAYING';
+  }
+
+  document.getElementById('start-btn').addEventListener('click', startOrRestart);
+  document.getElementById('retry-btn').addEventListener('click', startOrRestart);
+  document.getElementById('win-retry-btn').addEventListener('click', startOrRestart);
+
+  camToggleBtn.addEventListener('click', toggleCameraMode);
+  document.getElementById('pause-btn').addEventListener('click', () => {
+    if (gameState === 'PLAYING') {
+      gameState = 'PAUSED';
+      setMobileRun(false);
+      if (document.exitPointerLock) try { document.exitPointerLock(); } catch (e) {}
+      pauseScreen.classList.remove('hidden');
+    }
+  });
+  document.getElementById('resume-btn').addEventListener('click', () => {
+    pauseScreen.classList.add('hidden');
+    gameState = 'PLAYING';
+  });
+
+  buildWorld();
+  spawnRoamingEntities();
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
